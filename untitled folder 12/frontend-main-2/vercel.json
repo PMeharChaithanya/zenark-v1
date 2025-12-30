@@ -1,5 +1,8 @@
 {
   "version": 2,
+  "alias": [
+    "zenark-app.vercel.app"
+  ],
   "installCommand": "npm install --legacy-peer-deps",
   "builds": [
     {
@@ -28,7 +31,7 @@
     },
     {
       "src": "/api/proxy/(.*)",
-      "dest": "http://72.61.170.25:8000/$1"
+      "dest": "https://srv1116243.hstgr.cloud/$1"
     },
     {
       "src": "/(.*)",

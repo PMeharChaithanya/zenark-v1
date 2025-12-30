@@ -13,10 +13,11 @@ import {
   Animated,
   Modal,
   ScrollView,
-  Dimensions
+  Dimensions,
+  Image
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { MaterialIcons, Ionicons } from '@expo/vector-icons';
+import { MaterialIcons, Ionicons, FontAwesome5 } from '@expo/vector-icons';
 import { useAuth } from '../contexts/AuthContext';
 import SettingsModal from '../components/SettingsModal';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -26,23 +27,22 @@ import ChatUI from '../components/ChatUI';
 import ProtectedRoute from '../components/ProtectedRoute';
 import { renderInlineFormattedText } from '../utils/markdownRenderer';
 
+import ZenMode from './ZenMode';
+
 // --- Constants & Utilities ---
 
 const COLORS = {
-  gradient: ['#EBD5FF', '#FFF1E8'],
-  bg: '#F9F7FF',
-  bubbleAI: '#ffffff',
-  bubbleUser: '#F4EBFF',
-  aiText: '#995AE0',
-  userText: '#8B5FA8',
-  inputBg: '#F4EBFF',
-  send: '#B67BD7',
-  border: '#E0D2FF',
+  bgGradientStart: '#FDF4FF', // Soft Pink/Purple
+  bgGradientEnd: '#FFF8F0',   // Soft Cream
+  primaryPurple: '#9370DB',   // Softer Medium Purple (was #8B5CF6)
+  secondaryPurple: '#C4B5FD', // Lighter Lavender (was #A78BFA)
+  accentBlue: '#818CF8',
+  textDark: '#1F2937',
+  textLight: '#6B7280',
+  white: '#FFFFFF',
 };
 
 const randomSessionId = () => Math.random().toString(36).slice(2, 14) + '-' + Math.random().toString(36).slice(2, 8);
-
-
 
 const responsiveFontSize = (baseSize: number, width: number) => {
   const scale = Math.max(0.85, Math.min(width / 375, 1.35));
@@ -52,42 +52,22 @@ const responsiveFontSize = (baseSize: number, width: number) => {
 // --- Components ---
 
 // ---------- Report parsing + render helpers ----------
-// Input: either a string, or an object like the console output you pasted:
-// { name, timestamp, report: [ { name: 'TherapistAgent', content: '...'}, ... ], ... }
-// Output: React nodes to render the full report cleanly.
-
-// Normalize various shapes into an array: [{ name, content }]
 const normalizeReport = (resp: any): { name: string; content: string }[] => {
   if (!resp) return [];
-
-  // If it's already a string -> single unnamed piece
   if (typeof resp === 'string') return [{ name: 'Report', content: resp }];
-
-  // If resp itself is an array of pieces
   if (Array.isArray(resp)) {
     return resp.map((it: any) => ({ name: it?.name || 'Item', content: String(it?.content || '') }));
   }
-
-  // If resp.report exists and is array (your example)
   if (resp.report && Array.isArray(resp.report)) {
     return resp.report.map((it: any) => ({ name: it?.name || 'Item', content: String(it?.content || '') }));
   }
-
-  // If resp.data or resp.response is present, try to normalize
   if (resp.data && Array.isArray(resp.data)) return resp.data.map((it: any) => ({ name: it?.name || 'Item', content: String(it?.content || '') }));
   if (resp.response && typeof resp.response === 'string') return [{ name: resp.name || 'Report', content: resp.response }];
-
-  // Fallback: stringify object
   return [{ name: resp.name || 'Report', content: String(resp) }];
 };
 
-
-
-// Build React nodes for a single agent content string
 const renderAgentContent = (agentName: string, content: string, stylesObj: any, keyPrefix = ''): React.ReactNode => {
-  // Split lines and handle bullets / numbered lists with basic grouping
   const lines = content.split('\n');
-
   const children: React.ReactNode[] = [];
   let listBuffer: { type: 'bullet' | 'number'; items: string[] } | null = null;
   let localIndex = 0;
@@ -113,13 +93,11 @@ const renderAgentContent = (agentName: string, content: string, stylesObj: any, 
     const raw = lines[i].replace(/\r/g, '');
     const line = raw.trim();
     if (!line) {
-      // blank line => flush any open list and add spacing
       flushList();
       children.push(<View key={`${keyPrefix}-sp-${localIndex++}`} style={{ height: 8 }} />);
       continue;
     }
 
-    // handle headings that are fully bolded: e.g. **Personal Wellness Guide**
     if (/^\*\*.+\*\*$/.test(line)) {
       flushList();
       const inner = line.replace(/^\*\*|\*\*$/g, '').trim();
@@ -131,7 +109,6 @@ const renderAgentContent = (agentName: string, content: string, stylesObj: any, 
       continue;
     }
 
-    // handle lines that end with ":" -> treat as subheader
     if (/^.+:\s*$/.test(line)) {
       flushList();
       const headerText = line.replace(/:$/, '').trim();
@@ -141,7 +118,6 @@ const renderAgentContent = (agentName: string, content: string, stylesObj: any, 
       continue;
     }
 
-    // bullets starting with - or • or *
     if (/^[-•*]\s+/.test(line)) {
       const item = line.replace(/^[-•*]\s+/, '');
       if (!listBuffer) listBuffer = { type: 'bullet', items: [] };
@@ -149,96 +125,56 @@ const renderAgentContent = (agentName: string, content: string, stylesObj: any, 
       continue;
     }
 
-    // numbered list (1. Something)
     if (/^\d+\.\s+/.test(line)) {
       const match = line.match(/^(\d+)\.\s+(.*)/);
       if (match) {
         const number = match[1];
         const title = match[2];
-
         flushList();
-
         children.push(
-          <View
-            key={`${keyPrefix}-num-${localIndex++}`}
-            style={{ marginBottom: 12, marginTop: 12 }}
-          >
+          <View key={`${keyPrefix}-num-${localIndex++}`} style={{ marginBottom: 12, marginTop: 12 }}>
             <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
-              <Text
-                style={{
-                  fontWeight: '700',
-                  fontSize: 17,
-                  marginRight: 8,
-                  color: '#4B306F'
-                }}
-              >
-                {number}.
-              </Text>
-
-              {/* Title (bold + italic preserved) */}
-              <Text
-                style={{
-                  fontWeight: '700',
-                  fontSize: 17,
-                  color: '#4B306F',
-                  flex: 1
-                }}
-              >
+              <Text style={{ fontWeight: '700', fontSize: 17, marginRight: 8, color: '#4B306F' }}>{number}.</Text>
+              <Text style={{ fontWeight: '700', fontSize: 17, color: '#4B306F', flex: 1 }}>
                 {renderInlineFormattedText(title, stylesObj.reportText, `${keyPrefix}-num-title-${number}`)}
               </Text>
             </View>
           </View>
         );
-
         continue;
       }
     }
 
-    // paragraph line
     flushList();
     children.push(
-      <Text
-        key={`${keyPrefix}-p-${localIndex++}`}
-        style={[stylesObj.reportText, { marginBottom: 12 }]}
-      >
+      <Text key={`${keyPrefix}-p-${localIndex++}`} style={[stylesObj.reportText, { marginBottom: 12 }]}>
         {renderInlineFormattedText(line, stylesObj.reportText, `${keyPrefix}-p-inner-${localIndex}`)}
       </Text>
     );
   }
   flushList();
 
-  // Wrap agent section
   return (
     <View key={`${keyPrefix}-agent-${agentName}`} style={{ marginBottom: 16 }}>
       <Text style={[stylesObj.reportHeader, { fontSize: 18 }]}>{agentName}</Text>
-      <View style={{ marginTop: 6 }}>
-        {children}
-      </View>
+      <View style={{ marginTop: 6 }}>{children}</View>
     </View>
   );
 };
 
-// Top-level builder: accepts either the response object or string and returns React nodes
 export const buildReportNodes = (response: any, stylesObj = styles): React.ReactNode[] => {
-  const normalized = normalizeReport(response); // array of { name, content }
-
+  const normalized = normalizeReport(response);
   if (!normalized || normalized.length === 0) return [<Text key="empty" style={styles.reportText}>No report content found.</Text>];
-
-  // Prefer TherapistAgent content as a single main piece if present
   const therapist = normalized.find(r => r.name === 'TherapistAgent' || r.name.toLowerCase().includes('therapist'));
   const nodes: React.ReactNode[] = [];
 
   if (therapist) {
-    // Make TherapistAgent the first big block
     nodes.push(renderAgentContent('Therapist', therapist.content, stylesObj, 'therapist'));
-    // Then add others
     normalized.filter(r => r !== therapist).forEach((r, idx) => {
       nodes.push(renderAgentContent(r.name || `Agent-${idx + 1}`, r.content || '', stylesObj, `agent-${idx}`));
     });
     return nodes;
   }
-
-  // If no therapist, combine all agent sections in order
   normalized.forEach((r, i) => nodes.push(renderAgentContent(r.name || `Agent-${i + 1}`, r.content || '', stylesObj, `agent-${i}`)));
   return nodes;
 };
@@ -255,10 +191,7 @@ const DashboardChat = ({ user, onQuit }: { user: any; onQuit: () => void }) => {
   const [reportData, setReportData] = useState<any>(null);
   const [showReportModal, setShowReportModal] = useState(false);
   const [chatEnded, setChatEnded] = useState(false);
-
   const dimensions = useResponsiveDimensions();
-
-
   const isMountedRef = useRef(true);
   const isDesktop = dimensions.width >= 768;
 
@@ -277,7 +210,6 @@ const DashboardChat = ({ user, onQuit }: { user: any; onQuit: () => void }) => {
           try {
             const parsedConversation = JSON.parse(savedConversation);
             if (!Array.isArray(parsedConversation) || parsedConversation.length === 0) throw new Error('Invalid conversation format');
-
             if (isMountedRef.current) {
               setSessionId(savedSessionId);
               setConversation(parsedConversation);
@@ -308,13 +240,10 @@ const DashboardChat = ({ user, onQuit }: { user: any; onQuit: () => void }) => {
     initializeSession();
   }, [user?.name]);
 
-
-
   useEffect(() => {
     if (conversation.length <= 1) return;
     const saveSessionData = async () => {
       try {
-        // Only store the last 20 messages to save space
         const recentConversation = conversation.slice(-20);
         await AsyncStorage.setItem('chatHistory', JSON.stringify(recentConversation));
         await AsyncStorage.setItem('questionIndex', questionIndex.toString());
@@ -326,7 +255,6 @@ const DashboardChat = ({ user, onQuit }: { user: any; onQuit: () => void }) => {
 
   const handleSend = async () => {
     if (!input.trim() || loading || completed) return;
-
     const userMessage = input.trim();
     setConversation(prev => [...prev, { user: userMessage }]);
     setInput('');
@@ -340,11 +268,16 @@ const DashboardChat = ({ user, onQuit }: { user: any; onQuit: () => void }) => {
 
       const reply = await apiService.chat(userMessage, userName, questionIndex, token || undefined, sessionId);
       clearTimeout(timeoutId);
+      console.log('🔍 [Dashboard] Raw Reply:', JSON.stringify(reply));
 
       const aiText = reply?.response || reply?.message || '...';
+      console.log('🔍 [Dashboard] Parsed AI Text:', aiText);
 
       if (isMountedRef.current) {
-        setConversation(prev => [...prev, { ai: aiText }]);
+        setConversation(prev => {
+          console.log('🔍 [Dashboard] Updating conversation. Prev length:', prev.length);
+          return [...prev, { ai: aiText }];
+        });
         const nextIndex = questionIndex + 1;
         setQuestionIndex(nextIndex);
 
@@ -383,11 +316,9 @@ const DashboardChat = ({ user, onQuit }: { user: any; onQuit: () => void }) => {
         token: token || ''
       });
       const result = await apiService.generateReport({ token: token || '' });
-
       if (!result) throw new Error('Empty response');
 
       if (isMountedRef.current) {
-        // Handle object response (e.g. { report: "..." } or { message: "..." })
         const reportText = typeof result === 'string'
           ? result
           : (result?.report || result?.message || result?.response || JSON.stringify(result));
@@ -405,10 +336,6 @@ const DashboardChat = ({ user, onQuit }: { user: any; onQuit: () => void }) => {
     }
   };
 
-
-
-
-
   const handleQuit = async () => {
     try {
       await AsyncStorage.removeItem('sessionId');
@@ -421,10 +348,9 @@ const DashboardChat = ({ user, onQuit }: { user: any; onQuit: () => void }) => {
   const memoReport = useMemo(() => reportData ? buildReportNodes(reportData) : null, [reportData]);
 
   return (
-    <LinearGradient colors={COLORS.gradient as [string, string]} style={styles.gradientBg}>
+    <LinearGradient colors={[COLORS.bgGradientStart, COLORS.bgGradientEnd]} style={styles.gradientBg}>
       <SafeAreaView style={{ flex: 1 }}>
         <View style={{ flex: 1, maxWidth: isDesktop ? 900 : '100%', alignSelf: 'center', width: '100%' }}>
-          {/* Header */}
           <View style={styles.headerContainer}>
             <Text style={[styles.headerTitle, { fontSize: isDesktop ? 28 : 24 }]}>Daily Zen Chat</Text>
             <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -438,8 +364,6 @@ const DashboardChat = ({ user, onQuit }: { user: any; onQuit: () => void }) => {
               </TouchableOpacity>
             </View>
           </View>
-
-          {/* Chat UI */}
           <ChatUI
             conversation={conversation}
             onSend={handleSend}
@@ -449,7 +373,6 @@ const DashboardChat = ({ user, onQuit }: { user: any; onQuit: () => void }) => {
             completed={completed}
             placeholder={completed ? 'Chat completed' : 'Type your reply...'}
           >
-            {/* Generate Report Button */}
             {chatEnded && (
               <View style={{ position: 'absolute', bottom: isDesktop ? 120 : 110, left: 0, right: 0, alignItems: 'center' }}>
                 <TouchableOpacity onPress={handleEndChat} disabled={reportLoading} style={[styles.reportButton, { paddingVertical: 16, paddingHorizontal: 32, borderRadius: 20 }]}>
@@ -458,12 +381,8 @@ const DashboardChat = ({ user, onQuit }: { user: any; onQuit: () => void }) => {
               </View>
             )}
           </ChatUI>
-
-
         </View>
       </SafeAreaView>
-
-      {/* Report Modal */}
       <Modal visible={showReportModal} animationType="slide" transparent onRequestClose={() => setShowReportModal(false)}>
         <View style={styles.modalOverlay}>
           <View style={[styles.modalContent, { maxWidth: isDesktop ? 900 : '100%', maxHeight: isDesktop ? '90%' : '92%' }]}>
@@ -487,19 +406,10 @@ const DashboardChat = ({ user, onQuit }: { user: any; onQuit: () => void }) => {
 };
 
 // 2. Study Buddy Modal
-const StudyBuddyModal = ({
-  visible,
-  onClose,
-  onFinish
-}: {
-  visible: boolean;
-  onClose: () => void;
-  onFinish: (data: { exam: string, subjects: string }) => void
-}) => {
+const StudyBuddyModal = ({ visible, onClose, onFinish }: { visible: boolean; onClose: () => void; onFinish: (data: { exam: string, subjects: string }) => void }) => {
   const [step, setStep] = useState(1);
   const [exam, setExam] = useState('');
   const [subjects, setSubjects] = useState('');
-
   const dimensions = useResponsiveDimensions();
   const isDesktop = dimensions.width >= 768;
 
@@ -508,10 +418,7 @@ const StudyBuddyModal = ({
       setStep(2);
     } else if (step === 2 && subjects.trim()) {
       onFinish({ exam, subjects });
-      // Reset for next time
-      setStep(1);
-      setExam('');
-      setSubjects('');
+      setStep(1); setExam(''); setSubjects('');
     }
   };
 
@@ -528,13 +435,10 @@ const StudyBuddyModal = ({
               <Text style={styles.modalCloseText}>✕</Text>
             </TouchableOpacity>
           </View>
-
           <View style={styles.modalBody}>
             {step === 1 ? (
               <>
-                <Text style={[styles.reportText, { fontWeight: '600' }]}>
-                  1. What exam are you preparing for? (Or which class are you in?)
-                </Text>
+                <Text style={[styles.reportText, { fontWeight: '600' }]}>1. What exam are you preparing for? (Or which class are you in?)</Text>
                 <TextInput
                   style={[styles.inputBox, { padding: 16, borderRadius: 12, borderWidth: 1, marginTop: 12, fontSize: 16 }]}
                   placeholder="e.g., SAT, Grade 10, Medical Finals..."
@@ -545,9 +449,7 @@ const StudyBuddyModal = ({
               </>
             ) : (
               <>
-                <Text style={[styles.reportText, { fontWeight: '600' }]}>
-                  2. What subjects are you strong in?
-                </Text>
+                <Text style={[styles.reportText, { fontWeight: '600' }]}>2. What subjects are you strong in?</Text>
                 <TextInput
                   style={[styles.inputBox, { padding: 16, borderRadius: 12, borderWidth: 1, marginTop: 12, fontSize: 16 }]}
                   placeholder="e.g., Math, Physics, History..."
@@ -557,7 +459,6 @@ const StudyBuddyModal = ({
                 />
               </>
             )}
-
             <TouchableOpacity onPress={handleNext} style={[styles.sendBtn, { marginTop: 24, borderRadius: 16, paddingVertical: 14 }]}>
               <Text style={styles.sendTxt}>{step === 1 ? 'Next' : 'Finish'}</Text>
             </TouchableOpacity>
@@ -569,50 +470,27 @@ const StudyBuddyModal = ({
 };
 
 // 3. Study Buddy Chat
-const StudyBuddyChat = ({
-  user,
-  onQuit,
-  studyContext
-}: {
-  user: any;
-  onQuit: () => void;
-  studyContext: { exam: string; subjects: string }
-}) => {
+const StudyBuddyChat = ({ user, onQuit, studyContext }: { user: any; onQuit: () => void; studyContext: { exam: string; subjects: string } }) => {
   const [input, setInput] = useState('');
   const [conversation, setConversation] = useState<{ ai?: string; user?: string }[]>([]);
   const [loading, setLoading] = useState(false);
   const dimensions = useResponsiveDimensions();
   const [sessionId, setSessionId] = useState('');
-
-
   const isMountedRef = useRef(true);
   const isDesktop = dimensions.width >= 768;
 
-  useEffect(() => {
-    return () => { isMountedRef.current = false; };
-  }, []);
+  useEffect(() => { return () => { isMountedRef.current = false; }; }, []);
 
-  // Initial Greeting & Session
   useEffect(() => {
     const newSessionId = randomSessionId();
     setSessionId(newSessionId);
-
     const userName = user?.name?.split(' ')[0] || 'there';
-    // Incorporate exam/subject context into greeting if available
-    const contextMsg = studyContext.exam
-      ? ` I see you're preparing for ${studyContext.exam}.`
-      : '';
-
-    setConversation([{
-      ai: `Hi ${userName}, I am your Zen Study Guide.${contextMsg} How can I help you study today?`
-    }]);
+    const contextMsg = studyContext.exam ? ` I see you're preparing for ${studyContext.exam}.` : '';
+    setConversation([{ ai: `Hi ${userName}, I am your Zen Study Guide.${contextMsg} How can I help you study today?` }]);
   }, [studyContext]);
-
-
 
   const handleSend = async () => {
     if (!input.trim() || loading) return;
-
     const userMessage = input.trim();
     setConversation(prev => [...prev, { user: userMessage }]);
     setInput('');
@@ -620,232 +498,358 @@ const StudyBuddyChat = ({
 
     try {
       const userName = user?.name?.split(' ')[0] || '';
-      // Pass the collected studyContext to the API
-      const reply = await apiService.studyBuddyChat(
-        userMessage,
-        userName,
-        studyContext.exam || '',
-        studyContext.subjects || '',
-        undefined,
-        sessionId
-      );
-
+      const reply = await apiService.studyBuddyChat(userMessage, userName, studyContext.exam || '', studyContext.subjects || '', undefined, sessionId);
       const aiText = reply?.response || reply?.message || '...';
-
-      if (isMountedRef.current) {
-        setConversation(prev => [...prev, { ai: aiText }]);
-      }
+      if (isMountedRef.current) setConversation(prev => [...prev, { ai: aiText }]);
     } catch (e: any) {
-      console.error('Study Buddy API Error:', e);
       if (isMountedRef.current) {
         let errorMsg = "Sorry, I'm having trouble connecting. Please try again.";
-        if (e?.message?.includes('timeout')) {
-          errorMsg = "Request took too long. Please check your connection.";
-        }
+        if (e?.message?.includes('timeout')) errorMsg = "Request took too long. Please check your connection.";
         setConversation(prev => [...prev, { ai: errorMsg }]);
       }
     } finally {
-      if (isMountedRef.current) {
-        setLoading(false);
-      }
+      if (isMountedRef.current) setLoading(false);
     }
   };
 
-
-
   return (
-    <LinearGradient colors={COLORS.gradient as [string, string]} style={styles.gradientBg}>
+    <LinearGradient colors={['#EDE3FF', '#F3E8FF', '#FFF1E6']} locations={[0, 0.35, 1]} style={styles.gradientBg}>
       <SafeAreaView style={{ flex: 1 }}>
-        <View style={{ flex: 1, maxWidth: isDesktop ? 900 : '100%', alignSelf: 'center', width: '100%' }}>
-          {/* Header */}
-          <View style={styles.headerContainer}>
-            <Text style={[styles.headerTitle, { fontSize: isDesktop ? 28 : 24 }]}>Zen Study Guide</Text>
-            <TouchableOpacity onPress={onQuit} style={styles.backButton}>
-              <Text style={styles.backButtonText}>Back</Text>
+        {/* Outer Header */}
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 24, paddingVertical: 16 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: '#6D5DF6', justifyContent: 'center', alignItems: 'center' }}>
+              <MaterialIcons name="self-improvement" size={20} color="#FFF" />
+            </View>
+            <View>
+              <Text style={{ fontSize: 15, fontWeight: '700', color: '#4B306F' }}>Daily Zen</Text>
+              <Text style={{ fontSize: 10, color: '#6B7280', fontWeight: '500' }}>Mindful AI • Always here</Text>
+            </View>
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
+            <TouchableOpacity>
+              <Ionicons name="time-outline" size={24} color="#6D5DF6" />
+            </TouchableOpacity>
+            <TouchableOpacity onPress={onQuit} style={{ backgroundColor: '#FFF', paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 4, elevation: 2 }}>
+              <Text style={{ fontSize: 12, fontWeight: '600', color: '#4B306F' }}>End Chat</Text>
             </TouchableOpacity>
           </View>
-
-          {/* Chat UI */}
-          <ChatUI
-            conversation={conversation}
-            onSend={handleSend}
-            input={input}
-            setInput={setInput}
-            loading={loading}
-          />
         </View>
+
+        {/* Main Card Area */}
+        {/* Main Card Area */}
+        <View style={{ flex: 1, paddingHorizontal: isDesktop ? 48 : 16, paddingBottom: 16 }}>
+          <View style={styles.chatCard}>
+            <View style={styles.headerContainer}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: '#6D5DF6', justifyContent: 'center', alignItems: 'center' }}>
+                  <Ionicons name="school-outline" size={24} color="#FFF" />
+                </View>
+                <View>
+                  <Text style={[styles.headerTitle, { fontSize: 20, marginBottom: 2 }]}>Zen Study Guide</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#22C55E' }} />
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: '#6D5DF6', letterSpacing: 0.5 }}>AI TUTOR ACTIVE</Text>
+                  </View>
+                </View>
+              </View>
+            </View>
+            <ChatUI conversation={conversation} onSend={handleSend} input={input} setInput={setInput} loading={loading} />
+          </View>
+        </View>
+
+        {/* Visual Bottom Nav Removed */}
       </SafeAreaView>
     </LinearGradient>
   );
 };
 
-// 4. Dashboard Home
-const DashboardHome = ({
-  user,
-  onStartChat,
-  onStartStudyBuddy
-}: {
-  user: any;
-  onStartChat: () => void;
-  onStartStudyBuddy: () => void
-}) => {
+
+// 4. New Dashboard Home (Grid Layout)
+const DashboardHome = ({ user, onStartChat, onStartStudyBuddy }: { user: any; onStartChat: () => void; onStartStudyBuddy: () => void }) => {
   const router = require('expo-router').router;
   const { logout } = useAuth();
   const dimensions = useResponsiveDimensions();
-  const [fadeAnim] = useState(new Animated.Value(0));
-  const [buttonScale] = useState(new Animated.Value(1));
+  const isDesktop = dimensions.width >= 1024;
+  const isTablet = dimensions.width >= 768 && dimensions.width < 1024;
+  const [pulseAnim] = useState(new Animated.Value(1));
+  const [buttonScale] = useState(new Animated.Value(1)); // New animation for Open Guide button
+  const [activeTab, setActiveTab] = useState('home');
   const [showSettings, setShowSettings] = useState(false);
-  const [showDropdown, setShowDropdown] = useState(false);
-
-  const isDesktop = dimensions.width >= 768;
-
-
 
   useEffect(() => {
-    Animated.timing(fadeAnim, { toValue: 1, duration: 600, useNativeDriver: true }).start();
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulseAnim, { toValue: 1.05, duration: 1000, useNativeDriver: true }),
+        Animated.timing(pulseAnim, { toValue: 1, duration: 1000, useNativeDriver: true })
+      ])
+    ).start();
   }, []);
 
-  const handleButtonPressIn = () => {
-    Animated.spring(buttonScale, { toValue: 0.95, useNativeDriver: true, tension: 100, friction: 8 }).start();
-  };
+  // Rotating Quotes Logic
+  const quotes = [
+    { text: "Peace comes from within. Do not seek it without.", author: "Buddha" },
+    { text: "The mind is everything. What you think you become.", author: "Buddha" },
+    { text: "Smile, breathe and go slowly.", author: "Thich Nhat Hanh" },
+    { text: "Act without expectation.", author: "Lao Tzu" },
+    { text: "Happiness depends upon ourselves.", author: "Aristotle" }
+  ];
+  const [currentQuoteIndex, setCurrentQuoteIndex] = useState(0);
+  const [fadeAnim] = useState(new Animated.Value(1));
 
-  const handleButtonPressOut = () => {
-    Animated.spring(buttonScale, { toValue: 1, useNativeDriver: true, tension: 100, friction: 8 }).start();
-  };
+  useEffect(() => {
+    const interval = setInterval(() => {
+      Animated.sequence([
+        Animated.timing(fadeAnim, { toValue: 0, duration: 500, useNativeDriver: true }),
+        Animated.delay(100),
+        Animated.timing(fadeAnim, { toValue: 1, duration: 500, useNativeDriver: true })
+      ]).start();
 
+      setTimeout(() => {
+        setCurrentQuoteIndex((prev) => (prev + 1) % quotes.length);
+      }, 500); // Change quote halfway through fade
+    }, 6000); // Change every 6 seconds
 
+    return () => clearInterval(interval);
+  }, []);
 
-  const handleNavPress = (idx: number, route: string) => {
-    router.push(route);
-  };
+  // Status Cards Data
+  const statusItems = [
+    { icon: 'spa', label: 'Meditation', value: '10 min', color: '#FBCFE8', iconColor: '#DB2777', progress: 0.5 },
+    { icon: 'water-drop', label: 'Hydration', value: '4/8 cups', color: '#BAE6FD', iconColor: '#0284C7', progress: 0.5 },
+    { icon: 'directions-walk', label: 'Steps', value: '2,430', color: '#BBF7D0', iconColor: '#16A34A', progress: 0.25 },
+    { icon: 'nightlight-round', label: 'Sleep', value: '7h 20m', color: '#FED7AA', iconColor: '#EA580C', progress: 0.9 },
+  ];
 
   return (
-    <LinearGradient colors={COLORS.gradient as [string, string]} style={styles.gradientBg}>
-      <SafeAreaView style={{ flex: 1, width: '100%' }}>
-        <View style={{ flex: 1, maxWidth: isDesktop ? 800 : '100%', alignSelf: 'center', width: '100%', paddingHorizontal: isDesktop ? 40 : 0 }}>
-          <Animated.View style={{ opacity: fadeAnim, width: '100%', flex: 1 }}>
+    <View style={{ flex: 1 }}>
+      {activeTab === 'home' && (
+        <LinearGradient
+          colors={[COLORS.bgGradientStart, COLORS.bgGradientEnd]}
+          style={styles.gradientBg}
+        >
+          <SafeAreaView style={{ flex: 1 }}>
+            <ScrollView contentContainerStyle={{ paddingBottom: 100 }}>
+              <View style={styles.container}>
 
-            {/* Header/Greeting */}
-            <View style={{ maxWidth: 600, alignSelf: 'center', paddingHorizontal: 30, marginTop: isDesktop ? 50 : 40, marginBottom: 0 }}>
-              <View style={{ alignItems: 'center', marginBottom: 20, marginTop: isDesktop ? 20 : 10 }}>
-                <Text style={{ fontSize: 16, fontWeight: '600', color: '#6B4C8C', letterSpacing: 1 }}>
-                  ZENARK 🌿 <Text style={{ fontWeight: '400', fontSize: 14 }}>| Your Daily Calm</Text>
-                </Text>
-              </View>
+                {/* Top Pill Header & Logout */}
+                <View style={{ marginBottom: 24 }}>
+                  <View style={styles.topPill}>
+                    <Text style={styles.topPillText}>ZENARK</Text>
+                    <MaterialIcons name="spa" size={14} color={COLORS.primaryPurple} />
+                  </View>
 
-              <TouchableOpacity
-                onPress={() => setShowDropdown(!showDropdown)}
-                style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8 }}
-              >
-                <Text style={{ fontSize: responsiveFontSize(32, dimensions.width), fontWeight: '800', color: COLORS.userText, textAlign: 'center', letterSpacing: 0.5 }}>
-                  Hey {user?.name?.split(' ')[0] || 'Zen User'} 👋
-                </Text>
-                <MaterialIcons name="keyboard-arrow-down" size={28} color="#8B5FA8" />
-              </TouchableOpacity>
-
-              <Text style={{ color: '#6B5B7B', fontSize: responsiveFontSize(16, dimensions.width), marginBottom: 12, marginTop: 8, textAlign: 'center', lineHeight: responsiveFontSize(24, dimensions.width), fontWeight: '500', opacity: 0.8 }}>
-                Welcome to your daily well-being dashboard.
-              </Text>
-
-              {/* Dropdown Menu */}
-              {showDropdown && (
-                <View style={styles.dropdownMenu}>
                   <TouchableOpacity
-                    onPress={() => { setShowSettings(true); setShowDropdown(false); }}
-                    style={{ paddingVertical: 14, paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: 'rgba(224, 210, 255, 0.3)' }}
-                  >
-                    <Text style={{ fontSize: 15, color: '#4B306F', fontWeight: '600' }}>⚙️ Settings</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    onPress={async () => {
-                      setShowDropdown(false);
-                      try { await logout(); router.replace('/(auth)/Login'); } catch (error) { console.error('Logout error:', error); }
+                    onPress={() => logout().then(() => router.replace('/(auth)/Login'))}
+                    style={{
+                      position: 'absolute',
+                      right: 0,
+                      top: 0,
+                      width: 40,
+                      height: 40,
+                      borderRadius: 20,
+                      backgroundColor: '#FFF',
+                      justifyContent: 'center',
+                      alignItems: 'center',
+                      shadowColor: '#000',
+                      shadowOffset: { width: 0, height: 2 },
+                      shadowOpacity: 0.05,
+                      shadowRadius: 4,
+                      elevation: 2
                     }}
-                    style={{ paddingVertical: 14, paddingHorizontal: 16 }}
                   >
-                    <Text style={{ fontSize: 15, color: '#E74C3C', fontWeight: '600' }}>🚪 Logout</Text>
+                    <MaterialIcons name="logout" size={20} color={COLORS.primaryPurple} />
                   </TouchableOpacity>
                 </View>
-              )}
-            </View>
 
-            {/* Start Chat Button */}
-            <Animated.View style={{ transform: [{ scale: buttonScale }], width: isDesktop ? '70%' : '90%', maxWidth: 500, alignSelf: 'center', marginTop: 20, marginBottom: 28 }}>
-              <View style={{
-                shadowColor: COLORS.send,
-                shadowOffset: { width: 0, height: 0 },
-                shadowOpacity: 0.3,
-                shadowRadius: 16,
-                elevation: 8,
-                borderRadius: 20, // Fix: Match button radius so shadow is rounded
-              }}>
-                <TouchableOpacity
-                  onPress={onStartChat}
-                  onPressIn={handleButtonPressIn}
-                  onPressOut={handleButtonPressOut}
-                  activeOpacity={0.9}
-                  style={styles.startChatBtn}
-                >
-                  <Text style={{ color: '#fff', fontWeight: '700', fontSize: responsiveFontSize(18, dimensions.width), zIndex: 1, letterSpacing: 0.5 }}>
-                    Start Daily Zen Chat
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            </Animated.View>
+                {/* Main Header / Greeting */}
+                <View style={styles.greetingContainer}>
+                  <View>
+                    <Text style={styles.greetingTitle}>Good Morning, {user?.name?.split(' ')[0] || 'Zen User'}</Text>
+                    <Text style={styles.greetingSubtitle}>Ready to find your balance today? Here is your daily overview.</Text>
+                  </View>
 
-            {/* Study Buddy Button */}
-            <Animated.View style={{ transform: [{ scale: buttonScale }], width: isDesktop ? '70%' : '90%', maxWidth: 500, alignSelf: 'center', marginBottom: 28 }}>
-              <TouchableOpacity
-                onPress={onStartStudyBuddy}
-                activeOpacity={0.9}
-                style={[styles.startChatBtn, { marginTop: 0, backgroundColor: '#9E86C8' }]}
-              >
-                <Text style={{ color: '#fff', fontWeight: '700', fontSize: responsiveFontSize(18, dimensions.width), zIndex: 1, letterSpacing: 0.5 }}>
-                  Zen Study Guide
-                </Text>
-              </TouchableOpacity>
-              <Text style={{ color: '#6B5B7B', fontSize: responsiveFontSize(14, dimensions.width), textAlign: 'center', marginTop: 12, maxWidth: '85%', alignSelf: 'center', lineHeight: 20, opacity: 0.7 }}>
-                Get personalized study tips and exam preparation guidance.
-              </Text>
-            </Animated.View>
 
-            <View style={{ flexGrow: 1 }} />
+                  {/* Streak Pill */}
+                  <View style={styles.streakPill}>
+                    <Ionicons name="flame" size={20} color="#F59E0B" />
+                    <View style={{ marginLeft: 8 }}>
+                      <Text style={styles.streakLabel}>STREAK</Text>
+                      <Text style={styles.streakValue}>5 Days</Text>
+                    </View>
+                  </View>
+                </View>
 
-            {/* Navigation Bar */}
-            <View style={{ position: 'absolute', bottom: 40, left: 0, right: 0, alignItems: 'center' }}>
-              <View style={styles.navBar}>
-                {[
-                  { icon: 'spa', lib: MaterialIcons, label: 'Zen Mode', route: '/ZenMode' },
-                  { icon: 'home', lib: Ionicons, label: 'Home', route: '/Dashboard' },
-                  { icon: 'medical-services', lib: MaterialIcons, label: 'Doctor', route: '/Doctor' }
-                ].map((item, idx) => (
+                {/* Main Content Grid */}
+                <View style={[styles.gridContainer, isDesktop ? { flexDirection: 'row' } : { flexDirection: 'column' }]}>
+
+                  {/* Left Column: Daily Zen Chat */}
                   <TouchableOpacity
-                    key={idx}
-                    onPress={() => handleNavPress(idx, item.route)}
-                    activeOpacity={0.8}
-                    style={[styles.navItem, idx === 1 && styles.navItemActive]}
+                    activeOpacity={0.9}
+                    onPress={onStartChat}
+                    style={[styles.bigCard, isDesktop ? { flex: 1 } : { width: '100%', aspectRatio: 1.4 }]}
                   >
-                    <item.lib name={item.icon as any} size={28} color={idx === 1 ? '#8B5FA8' : '#A58BCC'} style={{ marginBottom: 4 }} />
-                    <Text style={{ fontSize: responsiveFontSize(12, dimensions.width), color: idx === 1 ? '#8B5FA8' : '#A58BCC', fontWeight: idx === 1 ? '700' : '600', textAlign: 'center' }}>
-                      {item.label}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            </View>
-          </Animated.View>
-        </View>
-      </SafeAreaView>
+                    <LinearGradient
+                      colors={['#C4B5FD', '#8B5CF6']} // Softer gradient start
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 1 }}
+                      style={[styles.cardGradient, { paddingBottom: 48 }]}
+                    >
+                      <View style={styles.cardHeader}>
+                        <View style={styles.iconBox}>
+                          <Ionicons name="chatbubbles-outline" size={24} color="#FFF" />
+                        </View>
+                        <View style={styles.pillLabel}>
+                          <Text style={styles.pillLabelText}>FEATURED</Text>
+                        </View>
+                      </View>
 
-      <SettingsModal
-        visible={showSettings}
-        onClose={() => setShowSettings(false)}
-        userName={user?.name || 'User'}
-        userEmail={user?.email || 'user@example.com'}
-      />
-    </LinearGradient >
+                      <View style={styles.cardContent}>
+                        <Text style={styles.cardTitle}>Daily Zen Chat</Text>
+                        <Text style={styles.cardDesc}>Clear your mind. Start a conversation with your AI companion for mental clarity and focus.</Text>
+
+                        <Animated.View style={[styles.premiumButton, { transform: [{ scale: pulseAnim }] }]}>
+                          <Text style={[styles.premiumButtonText, { color: '#8B5CF6' }]}>Start Zen Chat</Text>
+                          <View style={[styles.premiumButtonIcon, { backgroundColor: '#8B5CF6' }]}>
+                            <Ionicons name="arrow-forward" size={14} color="#FFF" />
+                          </View>
+                        </Animated.View>
+                      </View>
+                    </LinearGradient>
+                  </TouchableOpacity>
+
+                  {/* Right Column: Stacked Cards */}
+                  <View style={[styles.rightColumn, isDesktop ? { flex: 1 } : { width: '100%' }]}>
+
+                    {/* Study Guide Card */}
+                    <TouchableOpacity
+                      activeOpacity={0.9}
+                      onPress={onStartStudyBuddy}
+                      onPressIn={() => Animated.spring(buttonScale, { toValue: 0.97, useNativeDriver: true }).start()}
+                      onPressOut={() => Animated.spring(buttonScale, { toValue: 1, useNativeDriver: true }).start()}
+                      style={styles.mediumCard}
+                    >
+                      <LinearGradient
+                        colors={['#818CF8', '#6366F1']}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 1 }}
+                        style={[styles.cardGradient, { paddingBottom: 48 }]}
+                      >
+                        <View style={styles.cardHeader}>
+                          <View style={[styles.iconBox, { backgroundColor: 'rgba(255,255,255,0.2)' }]}>
+                            <Ionicons name="school-outline" size={20} color="#FFF" />
+                          </View>
+                          <View style={[styles.pillLabel, { backgroundColor: 'rgba(255,255,255,0.2)' }]}>
+                            <Text style={styles.pillLabelText}>EDUCATION</Text>
+                          </View>
+                        </View>
+
+                        <View>
+                          <Text style={[styles.cardTitle, { fontSize: 22 }]}>Zen Study Guide</Text>
+                          <Text style={[styles.cardDesc, { marginTop: 4, opacity: 0.9, marginBottom: 24 }]}>Personalized study tips and exam prep guidance.</Text>
+                          <Animated.View style={[styles.premiumButton, { transform: [{ scale: buttonScale }] }]}>
+                            <Text style={[styles.premiumButtonText, { color: '#818CF8' }]}>Open Guide</Text>
+                            <View style={[styles.premiumButtonIcon, { backgroundColor: '#818CF8' }]}>
+                              <Ionicons name="arrow-forward" size={14} color="#FFF" />
+                            </View>
+                          </Animated.View>
+                        </View>
+                      </LinearGradient>
+                    </TouchableOpacity>
+
+                    {/* Daily Inspiration */}
+                    <View style={styles.inspirationCard}>
+                      <LinearGradient
+                        colors={['#FFFFFF', '#F3E8FF']} // Very soft purple tint to blend
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 1 }}
+                        style={{ flex: 1, padding: 24, justifyContent: 'center' }}
+                      >
+                        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12, gap: 6 }}>
+                          <MaterialIcons name="auto-awesome" size={14} color="#A78BFA" />
+                          <Text style={styles.cardLabel}>DAILY INSPIRATION</Text>
+                        </View>
+                        <Animated.View style={{ opacity: fadeAnim }}>
+                          <Text style={styles.quoteText}>“{quotes[currentQuoteIndex].text}”</Text>
+                          <Text style={styles.quoteAuthor}>- {quotes[currentQuoteIndex].author}</Text>
+                        </Animated.View>
+                        <TouchableOpacity style={{ alignSelf: 'flex-end', marginTop: 16 }}>
+                          <MaterialIcons name="share" size={20} color="#9CA3AF" />
+                        </TouchableOpacity>
+                      </LinearGradient>
+                    </View>
+
+                  </View>
+                </View>
+
+                {/* Status Row */}
+                <View style={[styles.statusRow, isDesktop ? { flexDirection: 'row' } : { flexWrap: 'wrap' }]}>
+                  {statusItems.map((item, index) => (
+                    <TouchableOpacity
+                      key={index}
+                      activeOpacity={0.7}
+                      style={[styles.statusCard, isDesktop ? { flex: 1, marginBottom: 0 } : { width: '47%', marginBottom: 16 }]}
+                    >
+                      <View style={[styles.statusIcon, { backgroundColor: item.color }]}>
+                        <MaterialIcons name={item.icon as any} size={24} color={item.iconColor} />
+                      </View>
+                      <View style={{ flex: 1, gap: 4 }}>
+                        <Text style={styles.statusLabel}>{item.label}</Text>
+                        <Text style={styles.statusValue}>{item.value}</Text>
+                        {/* Micro Progress Bar */}
+                        <View style={styles.progressBarBg}>
+                          <View style={[styles.progressBarFill, { width: `${item.progress * 100}%`, backgroundColor: item.iconColor }]} />
+                        </View>
+                      </View>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+
+              </View>
+            </ScrollView>
+          </SafeAreaView>
+        </LinearGradient>
+      )}
+
+      {activeTab === 'care' && <ZenMode />}
+
+      {/* Floating Bottom Navigation */}
+      <View style={styles.bottomNavContainer}>
+        <View style={styles.floatingNav}>
+          {/* Other Items */}
+          {[
+            { id: 'home', icon: 'home-outline', label: 'HOME', type: 'ion' },
+            { id: 'care', icon: 'medical-services', label: 'CARE', type: 'mat' },
+            { id: 'me', icon: 'person-outline', label: 'ME', type: 'ion' }
+          ].map((tab) => (
+            <TouchableOpacity
+              key={tab.id}
+              style={styles.navItem}
+              onPress={() => {
+                if (tab.id === 'me') {
+                  setShowSettings(true);
+                } else {
+                  setActiveTab(tab.id);
+                }
+              }}
+            >
+              {tab.type === 'ion' ? (
+                <Ionicons name={tab.icon as any} size={22} color={activeTab === tab.id ? COLORS.primaryPurple : "#9CA3AF"} />
+              ) : (
+                <MaterialIcons name={tab.icon as any} size={22} color={activeTab === tab.id ? COLORS.primaryPurple : "#9CA3AF"} />
+              )}
+              <Text style={[styles.navText, activeTab === tab.id && { color: COLORS.primaryPurple, fontWeight: '800' }]}>{tab.label}</Text>
+              {activeTab === tab.id && <View style={styles.activeDot} />}
+            </TouchableOpacity>
+          ))}
+        </View>
+      </View>
+
+      <SettingsModal visible={showSettings} onClose={() => setShowSettings(false)} userName={user?.name || 'User'} userEmail={user?.email || 'user@example.com'} />
+    </View>
   );
 };
+
 
 // 5. Main Dashboard Controller
 export default function Dashboard() {
@@ -867,9 +871,9 @@ export default function Dashboard() {
 
   if (isLoading) {
     return (
-      <LinearGradient colors={COLORS.gradient as any} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.gradientBg}>
+      <LinearGradient colors={[COLORS.bgGradientStart, COLORS.bgGradientEnd]} style={styles.gradientBg}>
         <SafeAreaView style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-          <ActivityIndicator size="large" color={COLORS.send} />
+          <ActivityIndicator size="large" color={COLORS.primaryPurple} />
         </SafeAreaView>
       </LinearGradient>
     );
@@ -877,9 +881,7 @@ export default function Dashboard() {
 
   if (!user) return null;
 
-  // Handler for Study Buddy Flow
   const handleStartStudyBuddy = () => {
-    // Skip modal, go directly to chat
     setStudyContext({ exam: '', subjects: '' });
     setActiveMode('studyBuddy');
   };
@@ -887,211 +889,113 @@ export default function Dashboard() {
   return (
     <ProtectedRoute>
       {activeMode === 'home' && (
-        <>
-          <DashboardHome
-            user={user}
-            onStartChat={() => setActiveMode('zenChat')}
-            onStartStudyBuddy={handleStartStudyBuddy}
-          />
-
-        </>
+        <DashboardHome user={user} onStartChat={() => setActiveMode('zenChat')} onStartStudyBuddy={handleStartStudyBuddy} />
       )}
-
-      {activeMode === 'zenChat' && (
-        <DashboardChat
-          user={user}
-          onQuit={() => setActiveMode('home')}
-        />
-      )}
-
-      {activeMode === 'studyBuddy' && (
-        <StudyBuddyChat
-          user={user}
-          studyContext={studyContext}
-          onQuit={() => setActiveMode('home')}
-        />
-      )}
+      {activeMode === 'zenChat' && <DashboardChat user={user} onQuit={() => setActiveMode('home')} />}
+      {activeMode === 'studyBuddy' && <StudyBuddyChat user={user} studyContext={studyContext} onQuit={() => setActiveMode('home')} />}
     </ProtectedRoute>
   );
 }
 
+
 // --- Styles ---
-
-const SHARED_STYLES = {
-  shadow: {
-    shadowColor: COLORS.send,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-    elevation: 4,
-  },
-  modalShadow: {
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 15 },
-    shadowOpacity: 0.4,
-    shadowRadius: 25,
-    elevation: 25,
-  },
-  center: { justifyContent: 'center', alignItems: 'center' } as const,
-};
-
 const styles = StyleSheet.create({
   gradientBg: { flex: 1 },
-  // Headers
-  headerContainer: {
+  container: { padding: 20, maxWidth: 1200, alignSelf: 'center', width: '100%' },
+
+  // Header Elements
+  topPill: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 12,
-    backgroundColor: 'rgba(255, 255, 255, 0.4)',
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(224, 210, 255, 0.4)'
-  },
-  headerTitle: { fontWeight: '800', color: COLORS.userText, letterSpacing: 0.5 },
-  endChatButton: {
-    backgroundColor: '#7C3AED',
-    borderRadius: 16,
-    borderWidth: 2,
-    borderColor: '#6D28D9',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    ...SHARED_STYLES.shadow
-  },
-  endChatText: { color: '#fff', fontWeight: '700', fontSize: 14 },
-  backButton: {
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    borderWidth: 2,
-    borderColor: COLORS.border,
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    ...SHARED_STYLES.shadow,
-    shadowOpacity: 0.15,
-  },
-  backButtonText: { color: COLORS.aiText, fontWeight: '700', fontSize: 15 },
-  // Chat Bubbles (Styles moved to ChatUI, keeping these for reference if needed or cleanup)
-  bubbleWrapAI: { alignItems: 'flex-start', width: '100%', marginVertical: 8 },
-  bubbleWrapUser: { alignItems: 'flex-end', width: '100%', marginVertical: 8 },
-  bubbleAI: {
+    alignSelf: 'center',
     backgroundColor: '#FFFFFF',
-    borderColor: '#D8C5F0',
-    borderWidth: 2.5,
-    ...SHARED_STYLES.shadow,
-    shadowColor: COLORS.aiText,
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.15,
-    shadowRadius: 10,
-  },
-  bubbleAITxt: { color: COLORS.aiText, fontWeight: '600' },
-  bubbleUser: {
-    backgroundColor: '#F4EBFF',
-    borderColor: '#C8A5E8',
-    borderWidth: 2.5,
-    ...SHARED_STYLES.shadow,
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.18,
-    shadowRadius: 10,
-  },
-  bubbleUserTxt: { color: '#7047AA', fontWeight: '600' },
-  // Input
-  inputBarRow: {
-    position: 'absolute',
-    bottom: Platform.OS === 'ios' ? 20 : 16,
-    left: 0,
-    right: 0,
-    backgroundColor: 'rgba(255, 255, 255, 0.95)',
-    paddingTop: 20,
-    paddingBottom: Platform.OS === 'ios' ? 24 : 20,
-    borderTopWidth: 2,
-    borderTopColor: 'rgba(224, 210, 255, 0.5)',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -6 },
-    shadowOpacity: 0.12,
-    shadowRadius: 16,
-    elevation: 10
-  },
-  inputBox: { backgroundColor: '#F9F5FF', color: '#4B306F', borderColor: '#D8C5F0', fontWeight: '600' },
-  sendBtn: {
-    backgroundColor: COLORS.send,
-    ...SHARED_STYLES.center,
-    borderWidth: 2.5,
-    borderColor: '#9E6BC8',
-    ...SHARED_STYLES.shadow,
-    shadowOffset: { width: 0, height: 5 },
-    shadowOpacity: 0.3,
-    shadowRadius: 12,
-    elevation: 8
-  },
-  sendTxt: { color: '#fff', fontWeight: '800', letterSpacing: 0.5 },
-  reportButton: {
-    backgroundColor: COLORS.send,
-    borderWidth: 2.5,
-    borderColor: '#9E6BC8',
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 20,
+    gap: 6,
     alignItems: 'center',
-    ...SHARED_STYLES.shadow,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.3,
-    shadowRadius: 14,
-    elevation: 10
+    shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 2,
+    marginBottom: 24,
   },
-  // Modal
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.6)', ...SHARED_STYLES.center, padding: 20 },
-  modalContent: { backgroundColor: '#fff', borderRadius: 28, width: '100%', ...SHARED_STYLES.modalShadow, overflow: 'hidden' },
-  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 24, borderBottomWidth: 2, borderBottomColor: COLORS.border, backgroundColor: 'rgba(212, 197, 240, 0.08)' },
-  modalTitle: { fontSize: 24, fontWeight: '800', color: COLORS.userText, letterSpacing: 0.3 },
-  modalCloseButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: COLORS.inputBg, ...SHARED_STYLES.center, borderWidth: 1.5, borderColor: COLORS.border },
-  modalCloseText: { fontSize: 20, color: COLORS.aiText, fontWeight: 'bold' },
+  topPillText: { fontSize: 12, fontWeight: '700', color: COLORS.primaryPurple, letterSpacing: 1 },
+
+  greetingContainer: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 32, flexWrap: 'wrap', gap: 20 },
+  greetingTitle: { fontSize: 32, fontWeight: '800', color: '#1F2937', marginBottom: 8, letterSpacing: -0.5 },
+  greetingSubtitle: { fontSize: 16, color: '#6B7280', maxWidth: 400, lineHeight: 24 },
+
+  streakPill: { flexDirection: 'row', backgroundColor: '#FFF', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 20, alignItems: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2, height: 50 },
+  streakLabel: { fontSize: 9, fontWeight: '700', color: '#9CA3AF', letterSpacing: 0.5 },
+  streakValue: { fontSize: 13, fontWeight: '700', color: '#4B5563' },
+
+
+
+  // Grid
+  gridContainer: { gap: 24, marginBottom: 24 },
+
+  // Cards
+  bigCard: { borderRadius: 32, overflow: 'hidden', shadowColor: '#8B5CF6', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.15, shadowRadius: 12, elevation: 5 },
+  cardGradient: { flex: 1, padding: 32, justifyContent: 'space-between' },
+  cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  iconBox: { width: 44, height: 44, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.2)', justifyContent: 'center', alignItems: 'center' },
+  pillLabel: { paddingVertical: 8, paddingHorizontal: 16, backgroundColor: 'rgba(255,255,255,0.25)', borderRadius: 20 },
+  pillLabelText: { color: '#FFF', fontSize: 12, fontWeight: '700', letterSpacing: 0.5 },
+  cardContent: {},
+  cardTitle: { fontSize: 36, fontWeight: '800', color: '#FFF', marginBottom: 8 },
+  cardDesc: { fontSize: 16, color: 'rgba(255,255,255,0.9)', marginBottom: 24, lineHeight: 24 },
+  premiumButton: { flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.95)', paddingVertical: 12, paddingHorizontal: 24, borderRadius: 999, alignSelf: 'flex-start', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)', shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.1, shadowRadius: 8, elevation: 4 },
+  premiumButtonText: { fontWeight: '600', fontSize: 15, letterSpacing: 0.2 },
+  premiumButtonIcon: { width: 24, height: 24, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
+
+  // Right Column
+  rightColumn: { gap: 24, justifyContent: 'space-between' },
+  mediumCard: { flex: 1, borderRadius: 28, overflow: 'hidden', minHeight: 260, shadowColor: '#6366F1', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.1, shadowRadius: 8, elevation: 3 },
+
+  inspirationCard: { flex: 1, borderRadius: 28, overflow: 'hidden', minHeight: 200, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 1 },
+  cardLabel: { fontSize: 11, fontWeight: '700', color: '#9CA3AF', letterSpacing: 0.5, alignSelf: 'center' },
+  quoteText: { fontSize: 18, fontWeight: '700', color: '#1F2937', lineHeight: 26, marginBottom: 8 },
+  quoteAuthor: { fontSize: 14, color: '#6B7280', fontWeight: '500' },
+  saveAction: { fontSize: 12, color: COLORS.primaryPurple, fontWeight: '600' },
+
+  // Status Row
+  statusRow: { gap: 16, width: '100%' },
+  statusCard: { flexDirection: 'row', backgroundColor: '#FFF', padding: 16, borderRadius: 24, alignItems: 'center', gap: 12, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.03, shadowRadius: 8, elevation: 2 },
+  statusIcon: { width: 48, height: 48, borderRadius: 16, justifyContent: 'center', alignItems: 'center' }, // Increased size
+  statusLabel: { fontSize: 11, fontWeight: '600', color: '#6B7280' },
+  statusValue: { fontSize: 15, fontWeight: '700', color: '#1F2937', marginBottom: 2 },
+  progressBarBg: { height: 4, backgroundColor: '#F3F4F6', borderRadius: 2, width: '100%' },
+  progressBarFill: { height: '100%', borderRadius: 2 },
+
+  // Floating Nav
+  // Floating Nav
+  bottomNavContainer: { position: 'absolute', bottom: 30, left: 0, right: 0, alignItems: 'center' },
+  floatingNav: { flexDirection: 'row', backgroundColor: '#FFF', borderRadius: 40, paddingVertical: 12, paddingHorizontal: 32, gap: 36, alignItems: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.08, shadowRadius: 16, elevation: 8 },
+  navItem: { alignItems: 'center', justifyContent: 'center', gap: 3 },
+  navText: { fontSize: 10, fontWeight: '600', color: '#9CA3AF', letterSpacing: 0.5 },
+  activeDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: COLORS.primaryPurple, marginTop: 2 },
+
+
+
+  // Legacy Chat Styles (Preserved for ChatUI)
+  headerContainer: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 32, paddingVertical: 24, backgroundColor: '#FFF', borderBottomWidth: 0 }, // Updated for clean look
+  headerTitle: { fontWeight: '800', color: '#4B306F', letterSpacing: 0.5 },
+  endChatButton: { backgroundColor: '#7C3AED', borderRadius: 16, borderWidth: 2, borderColor: '#6D28D9', paddingHorizontal: 16, paddingVertical: 10, shadowColor: '#B67BD7', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.2, shadowRadius: 8, elevation: 4 },
+  endChatText: { color: '#fff', fontWeight: '700', fontSize: 14 },
+  backButton: { backgroundColor: '#fff', borderRadius: 16, borderWidth: 2, borderColor: '#E0D2FF', paddingHorizontal: 20, paddingVertical: 10, shadowColor: '#B67BD7', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.2, shadowRadius: 8, elevation: 4 },
+  backButtonText: { color: '#995AE0', fontWeight: '700', fontSize: 15 },
+  reportButton: { backgroundColor: '#B67BD7', borderWidth: 2.5, borderColor: '#9E6BC8', alignItems: 'center', shadowColor: '#B67BD7', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.3, shadowRadius: 14, elevation: 10 },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.6)', justifyContent: 'center', alignItems: 'center', padding: 20 },
+  modalContent: { backgroundColor: '#fff', borderRadius: 28, width: '100%', shadowColor: '#000', shadowOffset: { width: 0, height: 15 }, shadowOpacity: 0.4, shadowRadius: 25, elevation: 25, overflow: 'hidden' },
+  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 24, borderBottomWidth: 2, borderBottomColor: '#E0D2FF', backgroundColor: 'rgba(212, 197, 240, 0.08)' },
+  modalTitle: { fontSize: 24, fontWeight: '800', color: '#8B5FA8', letterSpacing: 0.3 },
+  modalCloseButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#F4EBFF', justifyContent: 'center', alignItems: 'center', borderWidth: 1.5, borderColor: '#E0D2FF' },
+  modalCloseText: { fontSize: 20, color: '#995AE0', fontWeight: 'bold' },
   modalBody: { flex: 1, padding: 28, backgroundColor: '#fafbff' },
   reportText: { fontSize: 16, lineHeight: 26, color: '#4B306F', fontWeight: '400', marginBottom: 12 },
-  reportHeader: { fontSize: 22, fontWeight: '800', color: COLORS.userText, marginBottom: 12, marginTop: 16, letterSpacing: 0.3 },
-  // Home
-  dropdownMenu: {
-    backgroundColor: 'rgba(255, 255, 255, 0.97)',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(182, 123, 215, 0.2)',
-    ...SHARED_STYLES.shadow,
-    shadowColor: '#B67BD7',
-    shadowOffset: { width: 0, height: 12 },
-    shadowRadius: 24,
-    elevation: 12,
-    minWidth: 180,
-    alignSelf: 'center',
-    overflow: 'hidden',
-    marginBottom: 20,
-    zIndex: 105
-  },
-  startChatBtn: {
-    backgroundColor: COLORS.send,
-    borderRadius: 20,
-    paddingVertical: 16,
-    ...SHARED_STYLES.center,
-    // overflow: 'hidden', // Fix: Allow shadow to be visible
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 14,
-    elevation: 6
-  },
-  navBar: {
-    flexDirection: 'row',
-    backgroundColor: Platform.OS === 'ios' ? undefined : 'rgba(255,255,255,0.95)',
-    borderRadius: 24,
-    paddingVertical: 12,
-    paddingHorizontal: 30,
-    gap: 40,
-    minWidth: 320,
-    borderWidth: 1,
-    borderColor: 'rgba(224, 210, 255, 0.3)',
-    ...SHARED_STYLES.shadow,
-    shadowColor: '#B67BD7',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.1,
-    shadowRadius: 20,
-    elevation: 8
-  },
-  navItem: { alignItems: 'center', minWidth: 75, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 20, backgroundColor: 'rgba(182, 123, 215, 0.08)', borderWidth: 1, borderColor: 'rgba(182, 123, 215, 0.15)' },
-  navItemActive: { backgroundColor: 'rgba(182, 123, 215, 0.18)', borderColor: 'rgba(182, 123, 215, 0.4)', borderWidth: 1.5 },
+  reportHeader: { fontSize: 22, fontWeight: '800', color: '#8B5FA8', marginBottom: 12, marginTop: 16, letterSpacing: 0.3 },
+  inputBox: { backgroundColor: '#F9F5FF', color: '#4B306F', borderColor: '#D8C5F0', fontWeight: '600' },
+  sendBtn: { backgroundColor: '#B67BD7', justifyContent: 'center', alignItems: 'center', borderWidth: 2.5, borderColor: '#9E6BC8', shadowColor: '#B67BD7', shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.3, shadowRadius: 12, elevation: 8 },
+  sendTxt: { color: '#fff', fontWeight: '800', letterSpacing: 0.5 },
+
+  // Chat Card (Role-Based Shadow: 6C46BF is ~#6D5DF6 hue)
+  chatCard: { flex: 1, maxWidth: 1000, width: '100%', alignSelf: 'center', backgroundColor: 'rgba(255, 255, 255, 0.92)', borderRadius: 28, shadowColor: '#6C46BF', shadowOffset: { width: 0, height: 20 }, shadowOpacity: 0.12, shadowRadius: 40, elevation: 12, overflow: 'hidden' },
+  iconButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#FFF', justifyContent: 'center', alignItems: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 6, elevation: 2 },
 });

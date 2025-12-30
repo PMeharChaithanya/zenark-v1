@@ -1,8 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const BASE_URL = 'https://service.zenark.in/zenark';
-// Use relative path for Vercel proxy to avoid Mixed Content (HTTPS -> HTTP) error
-const CHAT_BASE_URL = '/api/proxy';
+const BASE_URL = 'https://srv1116243.hstgr.cloud';
+const AUTH_URL = 'https://service.zenark.in/zenark';
+// Use direct cloud URL for all features to avoid proxy issues
+const CHAT_BASE_URL = BASE_URL;
 
 export interface AuthResponse {
   token: string;
@@ -118,10 +119,12 @@ export interface QuestionnaireReport {
 class ApiService {
   private baseURL: string;
   private chatBaseURL: string;
+  private authBaseURL: string;
 
   constructor() {
     this.baseURL = BASE_URL;
     this.chatBaseURL = CHAT_BASE_URL;
+    this.authBaseURL = AUTH_URL;
   }
 
   // Helper method to get stored token
@@ -156,11 +159,22 @@ class ApiService {
   private async makeRequest(
     endpoint: string,
     options: RequestInit = {},
-    useChat: boolean = false
+    target: 'default' | 'chat' | 'auth' = 'default'
   ): Promise<any> {
     const token = await this.getToken();
     // const token = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjEyMzQ1Njc4OTAifQ.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U"; // Hardcoded for debugging
-    const baseUrl = useChat ? this.chatBaseURL : this.baseURL;
+
+    let baseUrl;
+    switch (target) {
+      case 'auth':
+        baseUrl = this.authBaseURL;
+        break;
+      case 'chat':
+        baseUrl = this.chatBaseURL;
+        break;
+      default:
+        baseUrl = this.baseURL;
+    }
 
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
@@ -253,7 +267,7 @@ class ApiService {
     } catch (error: any) {
       // Handle timeout
       if (error.name === 'AbortError') {
-        console.error('🔴 Request timeout after 30 seconds');
+        console.error('🔴 Request timeout after 60 seconds');
         throw {
           message: 'Request timeout - please check your connection',
           status: 0,
@@ -285,7 +299,7 @@ class ApiService {
     const response = await this.makeRequest('/api/auth/signup', {
       method: 'POST',
       body: JSON.stringify(requestBody),
-    });
+    }, 'auth');
 
     if (response.token) {
       await this.storeToken(response.token);
@@ -302,7 +316,7 @@ class ApiService {
     const response = await this.makeRequest('/api/auth/signin', {
       method: 'POST',
       body: JSON.stringify(requestBody),
-    });
+    }, 'auth');
 
     if (response.token) {
       await this.storeToken(response.token);
@@ -315,7 +329,7 @@ class ApiService {
     try {
       await this.makeRequest('/api/auth/signout', {
         method: 'POST',
-      });
+      }, 'auth');
     } finally {
       await this.removeToken();
     }
@@ -325,7 +339,7 @@ class ApiService {
     return await this.makeRequest('/api/auth/changepassword', {
       method: 'POST',
       body: JSON.stringify({ newpassword: newPassword }),
-    });
+    }, 'auth');
   }
 
   async changeName(name: string): Promise<any> {
@@ -344,7 +358,8 @@ class ApiService {
         headers['Authorization'] = `Bearer ${token}`;
       }
 
-      const url = `${this.baseURL}/api/auth/changename`;
+      // Explicitly use AUTH_URL here as this function doesn't use makeRequest
+      const url = `${this.authBaseURL}/api/auth/changename`;
       console.log('🔵 [changeName] Making request to:', url);
       console.log('🔵 [changeName] Headers:', { ...headers, Authorization: headers.Authorization ? 'Bearer ***' : 'none' });
 
@@ -497,7 +512,7 @@ class ApiService {
       const response = await this.makeRequest('/chat', {
         method: 'POST',
         body: JSON.stringify(payload),
-      }, true);
+      }, 'chat');
 
       console.log('🟢 Chat API Response Success:', response);
       return response;
@@ -535,7 +550,7 @@ class ApiService {
     return await this.makeRequest('/exam_buddy', {
       method: 'POST',
       body: JSON.stringify(payload),
-    }, true);
+    }, 'chat');
   }
 
   async saveChat(chatData: any): Promise<any> {
@@ -549,7 +564,7 @@ class ApiService {
     return await this.makeRequest('/save_chat', {
       method: 'POST',
       body: JSON.stringify(payload),
-    }, true);
+    }, 'chat');
   }
 
   async generateReport(reportData: any): Promise<any> {
@@ -572,7 +587,7 @@ class ApiService {
     return await this.makeRequest('/generate_report', {
       method: 'POST',
       body: JSON.stringify(payload),
-    }, true);
+    }, 'chat');
   }
 }
 

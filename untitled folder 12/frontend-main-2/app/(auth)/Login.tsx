@@ -1,11 +1,33 @@
-import { Colors } from '@/Styles/GlobalColors';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Dimensions, Easing, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Animated,
+  Dimensions,
+  Easing,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View
+} from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { ApiError } from '../../services/apiService';
 import { useAuth } from '../../contexts/AuthContext';
-import { isMobileScreen, getResponsivePadding, fontSizes, spacing } from '../../Styles/ResponsiveStyles';
+import { Colors } from '@/Styles/GlobalColors';
+
+const DESIGN = {
+  purpleLight: '#F3E8FF', // Soft lavender background
+  purpleGradientStart: '#E9D5FF',
+  purpleGradientEnd: '#F5F3FF',
+  primaryPurple: '#8B5CF6', // Main button color
+  textDark: '#1F2937',     // Heading color
+  textGray: '#6B7280',     // Subtext color
+  cardShadow: 'rgba(139, 92, 246, 0.1)', // Purple-tinted shadow
+};
 
 const Login = () => {
   const router = useRouter();
@@ -15,12 +37,10 @@ const Login = () => {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [loading, setLoading] = useState(false);
+  const [rememberMe, setRememberMe] = useState(false);
   const [dimensions, setDimensions] = useState(Dimensions.get('window'));
   const [showLetters, setShowLetters] = useState([false, false, false, false, false, false]);
 
-  // Animation refs
-  const cardOpacity = useRef(new Animated.Value(0)).current;
-  const cardTranslateY = useRef(new Animated.Value(20)).current;
   const letterAnimations = useRef([
     new Animated.Value(0),
     new Animated.Value(0),
@@ -40,25 +60,7 @@ const Login = () => {
     return () => subscription?.remove();
   }, []);
 
-  // Email validation
-  const isValidEmail = (email: string): boolean => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-
   useEffect(() => {
-    // Fade-in animation
-    Animated.parallel([
-      Animated.timing(cardOpacity, {
-        toValue: 1,
-        duration: 500,
-        useNativeDriver: true,
-      }),
-      Animated.timing(cardTranslateY, {
-        toValue: 0,
-        duration: 500,
-        useNativeDriver: true,
-      }),
-    ]).start();
-
-    // Start the infinite letter animations
     const animateLetters = () => {
       letters.forEach((_, index) => {
         setTimeout(() => {
@@ -68,7 +70,6 @@ const Login = () => {
             return newState;
           });
 
-          // Use timing for web, spring for mobile
           if (Platform.OS === 'web') {
             Animated.timing(letterAnimations[index], {
               toValue: 1,
@@ -88,12 +89,9 @@ const Login = () => {
       });
     };
 
-    // Initial animation
     const initialTimer = setTimeout(animateLetters, 300);
 
-    // Repeat animation infinitely
     const repeatTimer = setInterval(() => {
-      // Reset animations
       letterAnimations.forEach(anim => {
         Animated.timing(anim, {
           toValue: 0,
@@ -101,16 +99,16 @@ const Login = () => {
           useNativeDriver: Platform.OS !== 'web',
         }).start();
       });
-
-      // Restart animation
       setTimeout(animateLetters, 100);
-    }, 3000); // Repeat every 3 seconds
+    }, 3000);
 
     return () => {
       clearTimeout(initialTimer);
       clearInterval(repeatTimer);
     };
   }, []);
+
+  const isValidEmail = (email: string): boolean => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
   const handleLogin = async () => {
     setError('');
@@ -145,24 +143,28 @@ const Login = () => {
     }
   };
 
-  // Determine layout based on screen size
   const isDesktop = dimensions.width >= 1024;
   const isTablet = dimensions.width >= 768 && dimensions.width < 1024;
-
-  const styles = getStyles(dimensions.width, dimensions.height, isDesktop, isTablet);
+  const styles = getStyles(dimensions.width, isDesktop, isTablet);
 
   return (
-    <LinearGradient colors={['#E0D2FF', '#FFF8E1']} style={styles.container}>
+    <LinearGradient
+      colors={['#EAD6EE', '#E0D4FC', '#F5F3FF', '#FFFFFF']}
+      locations={[0, 0.4, 0.8, 1]}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
+      style={styles.container}
+    >
       <ScrollView
         contentContainerStyle={styles.scrollContainer}
         showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
       >
         <View style={styles.mainContent}>
-          {/* Animated Zenark Title - shown on desktop/tablet, hidden on mobile */}
+
+          {/* Left Side: Hero Section (Desktop/Tablet Only) */}
           {(isDesktop || isTablet) && (
-            <View style={styles.illustrationContainer}>
-              {/* Animated Zenark Title */}
+            <View style={styles.heroSection}>
+              {/* Restored ZENARK Animation */}
               <View style={styles.animatedTitleContainer}>
                 {letters.map((letter, index) => (
                   <Animated.View
@@ -192,235 +194,319 @@ const Login = () => {
                   </Animated.View>
                 ))}
               </View>
-              <Text style={styles.sideSubtitle}>Your mental health companion</Text>
+
+              <Text style={styles.heroTitle}>
+                Find your{"\n"}
+                <Text style={styles.heroTitleHighlight}>inner calm.</Text>
+              </Text>
+
+              <Text style={styles.heroSubtext}>
+                Join Zenark today and start your journey towards mindfulness, better sleep, and mental clarity.
+              </Text>
+
+              <View style={styles.socialProof}>
+                <View style={styles.avatarGroup}>
+                  {/* Simulated Avatars with Circles */}
+                  <View style={[styles.avatarCircle, { backgroundColor: '#A78BFA', zIndex: 3 }]} />
+                  <View style={[styles.avatarCircle, { backgroundColor: '#F472B6', marginLeft: -12, zIndex: 2 }]} />
+                  <View style={[styles.avatarCircle, { backgroundColor: '#34D399', marginLeft: -12, zIndex: 1 }]} />
+                </View>
+                <Text style={styles.socialProofText}>Join 10,000+ meditators</Text>
+              </View>
             </View>
           )}
 
-          {/* Form Card */}
-          <Animated.View
-            style={[
-              styles.formCard,
-              {
-                opacity: cardOpacity,
-                transform: [{ translateY: cardTranslateY }],
-              },
-            ]}
-          >
-            <Text style={styles.heading}>Welcome back</Text>
-            <Text style={styles.subtext}>Log in to continue your wellness journey</Text>
+          {/* Right Side: Login Card */}
+          <View style={styles.cardContainer}>
+            <View style={styles.card}>
+              <Text style={styles.cardHeading}>Welcome back</Text>
+              <Text style={styles.cardSubheading}>Please enter your details to sign in</Text>
 
-            {/* Error/Success Messages */}
-            {error ? <Text style={styles.errorText}>{error}</Text> : null}
-            {success ? <Text style={styles.successText}>{success}</Text> : null}
+              {/* Error/Success Messages */}
+              {error ? <Text style={styles.errorText}>{error}</Text> : null}
+              {success ? <Text style={styles.successText}>{success}</Text> : null}
 
-            {/* Email Input */}
-            <TextInput
-              style={styles.input}
-              placeholder="Email address"
-              placeholderTextColor="#999"
-              value={email}
-              onChangeText={setEmail}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              editable={!loading}
-            />
+              {/* Form Fields */}
+              <View style={styles.inputGroup}>
+                <Text style={styles.label}>Email Address</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="name@example.com"
+                  placeholderTextColor="#9CA3AF"
+                  value={email}
+                  onChangeText={setEmail}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  editable={!loading}
+                />
+              </View>
 
-            {/* Password Input */}
-            <TextInput
-              style={styles.input}
-              placeholder="Password"
-              placeholderTextColor="#999"
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry
-              editable={!loading}
-            />
+              <View style={styles.inputGroup}>
+                <Text style={styles.label}>Password</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="••••••••"
+                  placeholderTextColor="#9CA3AF"
+                  value={password}
+                  onChangeText={setPassword}
+                  secureTextEntry
+                  editable={!loading}
+                />
+              </View>
 
-            <Text style={styles.passwordHint}>
-              Min 8 chars, uppercase, lowercase, number & special char
-            </Text>
+              {/* Actions: Remember Me */}
+              <View style={styles.actionsRow}>
+                <TouchableOpacity
+                  style={styles.rememberRow}
+                  onPress={() => setRememberMe(!rememberMe)}
+                  activeOpacity={0.8}
+                >
+                  <View style={[styles.checkbox, rememberMe && styles.checkboxChecked]}>
+                    {rememberMe && <Ionicons name="checkmark" size={12} color="#FFF" />}
+                  </View>
+                  <Text style={styles.rememberText}>Remember me</Text>
+                </TouchableOpacity>
+              </View>
 
-            {/* Login Button */}
-            <TouchableOpacity
-              style={[styles.button, loading && styles.buttonDisabled]}
-              onPress={handleLogin}
-              activeOpacity={0.8}
-              disabled={loading}
-            >
-              {loading ? (
-                <ActivityIndicator color={Colors.whiteColor} />
-              ) : (
-                <Text style={styles.buttonText}>Sign In</Text>
-              )}
-            </TouchableOpacity>
-          </Animated.View>
+              {/* Sign In Button */}
+              <TouchableOpacity
+                style={[styles.button, loading && styles.buttonDisabled]}
+                onPress={handleLogin}
+                activeOpacity={0.8}
+                disabled={loading}
+              >
+                {loading ? (
+                  <ActivityIndicator color="#FFF" />
+                ) : (
+                  <Text style={styles.buttonText}>Sign In</Text>
+                )}
+              </TouchableOpacity>
+
+              {/* Footer Removed */}
+
+            </View>
+          </View>
+
         </View>
       </ScrollView>
     </LinearGradient>
   );
 };
 
-// Responsive font size calculator
-const responsiveFontSize = (baseSize: number, width: number): number => {
-  // Scale text based on screen width
-  // Mobile (375px): baseSize
-  // Tablet (768px): baseSize * 1.1
-  // Desktop (1440px): baseSize * 1.3
-  const scale = Math.max(0.8, Math.min(width / 375, 1.3));
-  return Math.round(baseSize * scale);
-};
+const getStyles = (width: number, isDesktop: boolean, isTablet: boolean) => StyleSheet.create({
+  container: {
+    flex: 1,
+    minHeight: '100%',
+  },
+  scrollContainer: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  mainContent: {
+    flexDirection: isDesktop || isTablet ? 'row' : 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '100%',
+    maxWidth: 1200,
+    gap: isDesktop ? 100 : 40,
+  },
+  heroSection: {
+    flex: 1,
+    maxWidth: 500,
+    paddingLeft: isDesktop ? 40 : 0,
+  },
+  animatedTitleContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 24, // Space between Zenark and "Find your..."
+  },
+  letterContainer: {
+    marginHorizontal: 2,
+  },
+  sideTitle: {
+    fontSize: isDesktop ? 48 : 36, // Large size matching the design
+    fontWeight: '800',
+    color: '#8B5CF6', // Purple color
+    letterSpacing: 2,
+    fontFamily: 'Playfair Display',
+  },
+  heroTitle: {
+    fontFamily: Platform.OS === 'web' ? 'Georgia, serif' : 'serif', // Fallback to serif
+    fontSize: isDesktop ? 56 : 42,
+    fontWeight: '700', // Bold for "Find your"
+    color: '#1F2937',
+    lineHeight: isDesktop ? 64 : 50,
+    marginBottom: 20,
+  },
+  heroTitleHighlight: {
+    color: '#8B5CF6', // Purple Highlight
+    fontStyle: 'italic', // Often serif headings like this look nice italicized or just bold
+  },
+  heroSubtext: {
+    fontSize: 18,
+    color: '#6B7280',
+    lineHeight: 28,
+    marginBottom: 32,
+  },
+  socialProof: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  avatarGroup: {
+    flexDirection: 'row',
+  },
+  avatarCircle: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    borderWidth: 2,
+    borderColor: '#FFF',
+  },
+  socialProofText: {
+    fontSize: 14,
+    color: '#4B5563',
+    fontWeight: '500',
+  },
 
-// Responsive padding calculator
-const responsivePadding = (basePadding: number, width: number): number => {
-  const scale = Math.max(0.8, Math.min(width / 375, 1.3));
-  return Math.round(basePadding * scale);
-};
-
-// Clean, simple style function
-const getStyles = (width: number, height: number, isDesktop: boolean, isTablet: boolean) => {
-  return StyleSheet.create({
-    container: {
-      flex: 1,
-    },
-    scrollContainer: {
-      flexGrow: 1,
-      justifyContent: 'center',
-      alignItems: 'center',
-      paddingVertical: responsivePadding(20, width),
-      paddingHorizontal: responsivePadding(16, width),
-    },
-    mainContent: {
-      width: '100%',
-      maxWidth: isDesktop ? 1000 : isTablet ? 768 : 500,
-      flexDirection: isDesktop ? 'row' : 'column',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: isDesktop ? 40 : 0,
-    },
-    illustrationContainer: {
-      flex: 1,
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingRight: isDesktop ? 20 : 0,
-    },
-    animatedTitleContainer: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginTop: responsivePadding(24, width),
-    },
-    letterContainer: {
-      marginHorizontal: 2,
-    },
-    sideTitle: {
-      fontSize: responsiveFontSize(36, width),
-      fontWeight: '800',
-      color: Colors.primaryDotColor,
-      marginTop: responsivePadding(24, width),
-      letterSpacing: 1,
-      fontFamily: 'Playfair Display',
-    },
-    sideSubtitle: {
-      fontSize: responsiveFontSize(16, width),
-      color: '#666',
-      marginTop: responsivePadding(8, width),
-      textAlign: 'center',
-    },
-    formCard: {
-      width: isDesktop ? 'auto' : '100%',
-      minWidth: isDesktop ? 380 : 'auto',
-      backgroundColor: 'rgba(255, 255, 255, 0.85)',
-      borderRadius: 20,
-      padding: responsivePadding(32, width),
-      shadowColor: '#000',
-      shadowOffset: { width: 0, height: 8 },
-      shadowOpacity: 0.1,
-      shadowRadius: 20,
-      elevation: 5,
-    },
-    heading: {
-      fontSize: responsiveFontSize(28, width),
-      fontWeight: '700',
-      color: '#000',
-      marginBottom: responsivePadding(8, width),
-      textAlign: 'center',
-    },
-    subtext: {
-      fontSize: responsiveFontSize(14, width),
-      color: '#666',
-      textAlign: 'center',
-      marginBottom: responsivePadding(24, width),
-      lineHeight: responsiveFontSize(20, width),
-    },
-    errorText: {
-      backgroundColor: '#fee',
-      color: '#c33',
-      padding: responsivePadding(12, width),
-      borderRadius: 8,
-      marginBottom: responsivePadding(16, width),
-      fontSize: responsiveFontSize(13, width),
-      fontWeight: '500',
-      textAlign: 'center',
-    },
-    successText: {
-      backgroundColor: '#efe',
-      color: '#3c3',
-      padding: responsivePadding(12, width),
-      borderRadius: 8,
-      marginBottom: responsivePadding(16, width),
-      fontSize: responsiveFontSize(13, width),
-      fontWeight: '500',
-      textAlign: 'center',
-    },
-    input: {
-      width: '100%',
-      height: Math.max(responsivePadding(48, width), 44),
-      borderWidth: 1.5,
-      borderColor: Colors.primaryDotColor,
-      borderRadius: 10,
-      paddingHorizontal: responsivePadding(16, width),
-      marginBottom: responsivePadding(12, width),
-      fontSize: responsiveFontSize(14, width),
-      backgroundColor: '#fff',
-      color: '#000',
-    },
-    passwordHint: {
-      fontSize: responsiveFontSize(12, width),
-      color: '#999',
-      marginBottom: responsivePadding(16, width),
-      marginTop: -responsivePadding(8, width),
-    },
-    button: {
-      width: '100%',
-      height: Math.max(responsivePadding(48, width), 44),
-      backgroundColor: Colors.primaryDotColor,
-      borderRadius: 10,
-      justifyContent: 'center',
-      alignItems: 'center',
-      marginVertical: responsivePadding(16, width),
-      ...Platform.select({
-        ios: {
-          shadowColor: Colors.primaryDotColor,
-          shadowOffset: { width: 0, height: 4 },
-          shadowOpacity: 0.3,
-          shadowRadius: 8,
-        },
-        android: {
-          elevation: 4,
-        },
-      }),
-    },
-    buttonDisabled: {
-      opacity: 0.6,
-    },
-    buttonText: {
-      color: '#fff',
-      fontSize: responsiveFontSize(16, width),
-      fontWeight: '700',
-      letterSpacing: 0.5,
-    },
-  });
-};
+  // Card Styles
+  cardContainer: {
+    width: isDesktop ? 480 : '100%',
+    maxWidth: 480,
+  },
+  card: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 24,
+    padding: isDesktop ? 48 : 32,
+    shadowColor: '#8B5CF6',
+    shadowOffset: { width: 0, height: 20 },
+    shadowOpacity: 0.1,
+    shadowRadius: 40,
+    elevation: 10,
+  },
+  cardHeading: {
+    fontFamily: Platform.OS === 'web' ? 'Georgia, serif' : 'serif',
+    fontSize: 28,
+    fontWeight: '700',
+    color: '#111827',
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  cardSubheading: {
+    fontSize: 14,
+    color: '#6B7280',
+    textAlign: 'center',
+    marginBottom: 32,
+  },
+  inputGroup: {
+    marginBottom: 20,
+  },
+  label: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#374151',
+    marginBottom: 8,
+  },
+  input: {
+    width: '100%',
+    height: 48,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    fontSize: 15,
+    color: '#1F2937',
+    backgroundColor: '#F9FAFB',
+  },
+  actionsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 32,
+  },
+  rememberRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  checkbox: {
+    width: 18,
+    height: 18,
+    borderRadius: 4,
+    borderWidth: 1.5,
+    borderColor: '#D1D5DB',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkboxChecked: {
+    backgroundColor: '#8B5CF6',
+    borderColor: '#8B5CF6',
+  },
+  rememberText: {
+    fontSize: 14,
+    color: '#4B5563',
+  },
+  forgotText: {
+    fontSize: 14,
+    color: '#8B5CF6',
+    fontWeight: '600',
+  },
+  button: {
+    width: '100%',
+    height: 52,
+    backgroundColor: '#8B5CF6',
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#8B5CF6',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 10,
+    elevation: 4,
+  },
+  buttonDisabled: {
+    opacity: 0.7,
+  },
+  buttonText: {
+    color: '#FFF',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  footer: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    marginTop: 24,
+  },
+  footerText: {
+    fontSize: 14,
+    color: '#6B7280',
+  },
+  signupLink: {
+    fontSize: 14,
+    color: '#8B5CF6',
+    fontWeight: '600',
+  },
+  errorText: {
+    color: '#DC2626',
+    fontSize: 13,
+    textAlign: 'center',
+    marginBottom: 16,
+    backgroundColor: '#FEE2E2',
+    padding: 10,
+    borderRadius: 8,
+  },
+  successText: {
+    color: '#059669',
+    fontSize: 13,
+    textAlign: 'center',
+    marginBottom: 16,
+    backgroundColor: '#D1FAE5',
+    padding: 10,
+    borderRadius: 8,
+  },
+});
 
 export default Login;
 

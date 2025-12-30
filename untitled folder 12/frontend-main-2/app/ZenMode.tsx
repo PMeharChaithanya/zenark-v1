@@ -2,271 +2,184 @@ import React, { useMemo, useRef, useState, useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, StatusBar, SafeAreaView, Dimensions, ScrollView, Animated, Platform } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import ProtectedRoute from '../components/ProtectedRoute';
+import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { Colors } from '../Styles/GlobalColors';
 import { useResponsiveLayout } from '../hooks/useResponsiveDimensions';
-import { isMobileScreen, fontSizes, spacing, getResponsivePadding } from '../Styles/ResponsiveStyles';
 
 const COLORS = {
-  gradient: ['#E0D2FF', '#FFF8E1'],
-  userText: '#B67BD7',
-  aiText: '#995AE0',
-  send: '#B67BD7',
-  border: '#E0D2FF',
+  gradient: ['#FCE7F3', '#F3E8FF'], // Soft Pink -> Lavender
+  primary: '#8B5CF6',
+  text: '#1F2937',
+  textLight: '#6B7280',
 };
 
 const ZenMode = () => {
   const router = useRouter();
   const { width: SCREEN_WIDTH } = Dimensions.get('window');
-  const isSmall = SCREEN_WIDTH < 360;
   const isDesktop = SCREEN_WIDTH >= 768;
-  const isLargeDesktop = SCREEN_WIDTH >= 1200;
-  
-  const [dimensions, setDimensions] = useState(Dimensions.get('window'));
-  
-  useEffect(() => {
-    const subscription = Dimensions.addEventListener('change', ({ window }) => {
-      setDimensions(window);
-    });
-    return () => subscription?.remove();
-  }, []);
-
-  const tiles = useMemo(
-    () => [
-      { key: 'meditation', label: 'Meditation', icon: '🧘' },
-      { key: 'breathing', label: 'Breathing Exercise', icon: '🌬️' },
-      { key: 'music', label: 'Music', icon: '🎵' },
-    ],
-    []
-  );
 
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
+  // Data with specific Action Icons & Gradients
+  const tiles = [
+    {
+      key: 'meditation', title: 'Meditation', desc: 'Guided sessions to cultivate mindfulness.',
+      icon: 'self-improvement', color: '#A855F7', bg: '#F3E8FF', min: '15 Min', type: 'mat', action: 'arrow-forward',
+      grad: ['#FFFFFF', '#FFFFFF', '#F3E8FF']
+    },
+    {
+      key: 'breathing', title: 'Breathing', desc: 'Rhythmic breathing to reduce stress.',
+      icon: 'air', color: '#3B82F6', bg: '#DBEAFE', min: '5 Min', type: 'mat', action: 'arrow-forward',
+      grad: ['#FFFFFF', '#FFFFFF', '#DBEAFE']
+    },
+    {
+      key: 'soundscapes', title: 'Soundscapes', desc: 'Immersive audio for deep focus.',
+      icon: 'music-note', color: '#EC4899', bg: '#FCE7F3', min: 'Continuous', type: 'mat', action: 'play-arrow',
+      grad: ['#FFFFFF', '#FFFFFF', '#FCE7F3']
+    },
+    {
+      key: 'cbt', title: 'CBT Therapy', desc: 'Cognitive exercises to build resilience.',
+      icon: 'psychology', color: '#14B8A6', bg: '#CCFBF1', min: 'Interactive', type: 'mat', action: 'arrow-forward',
+      grad: ['#FFFFFF', '#FFFFFF', '#CCFBF1']
+    },
+  ];
+
+  const journalTile = {
+    key: 'journal', title: 'Journaling', desc: 'Reflect on your day and express gratitude.',
+    icon: 'book', color: '#F59E0B', bg: '#FEF3C7', min: 'Daily Log', type: 'ion', action: 'add',
+    grad: ['#FFFFFF', '#FFFFFF', '#FEF3C7']
+  };
+
   useEffect(() => {
-    Animated.timing(fadeAnim, {
-      toValue: 1,
-      duration: 600,
-      useNativeDriver: true,
-    }).start();
+    Animated.timing(fadeAnim, { toValue: 1, duration: 800, useNativeDriver: true }).start();
   }, []);
 
-  return (
-    <ProtectedRoute>
-      <LinearGradient colors={COLORS.gradient as [string, string]} style={styles.container}>
-        <SafeAreaView style={styles.safeArea}>
-          <StatusBar barStyle={Platform.OS === 'ios' ? 'dark-content' : 'default'} />
+  const renderCard = (t: any, fullWidth = false) => (
+    <TouchableOpacity
+      key={t.key}
+      activeOpacity={0.7}
+      style={[
+        styles.cardContainer,
+        { width: fullWidth ? '100%' : (isDesktop ? '22%' : '46%'), maxWidth: fullWidth ? 400 : undefined }
+      ]}
+      onPress={() => {
+        console.log("Navigating to:", t.key);
+        if (t.key === 'meditation') router.push('/MeditationExplore' as any);
+        else if (t.key === 'breathing') router.push('/BreathingExplore' as any);
+        else if (t.key === 'music' || t.key === 'soundscapes') router.push('/MusicExplore' as any);
+        else if (t.key === 'journal') router.push('/Journaling' as any);
+      }}
+    >
+      <LinearGradient
+        colors={t.grad}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.cardGradient}
+      >
+        <View style={{ alignItems: 'flex-start', flex: 1 }}>
+          <View style={[styles.iconBox, { backgroundColor: t.bg }]}>
+            <MaterialIcons name={t.icon as any} size={24} color={t.color} />
+          </View>
+          <Text style={styles.cardTitle}>{t.title}</Text>
+          <Text style={styles.cardDesc}>{t.desc}</Text>
 
-          {/* Desktop Container */}
-          <ScrollView 
-            style={{ flex: 1 }}
-            contentContainerStyle={{
-              flexGrow: 1,
-              width: '100%',
-              maxWidth: isDesktop ? (isLargeDesktop ? 800 : 700) : '100%',
-              alignSelf: 'center',
-              paddingHorizontal: isDesktop ? 60 : 16,
-              paddingTop: isDesktop ? 30 : 20,
-              paddingBottom: isDesktop ? 40 : 24,
-            }}
+          <View style={{ marginTop: 'auto', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', width: '100%', paddingTop: 24 }}>
+            <View style={[styles.pill, { backgroundColor: t.bg }]}>
+              <Text style={[styles.pillText, { color: t.color }]}>{t.min}</Text>
+            </View>
+            <View style={[styles.arrowBtn, t.action === 'play-arrow' && { backgroundColor: t.bg, borderWidth: 0, borderColor: t.bg }]}>
+              <MaterialIcons name={t.action as any} size={t.action === 'add' ? 22 : 18} color={t.action === 'play-arrow' ? t.color : "#4B5563"} />
+            </View>
+          </View>
+        </View>
+      </LinearGradient>
+    </TouchableOpacity>
+  );
+
+  return (
+    <View style={{ flex: 1 }}>
+      <LinearGradient colors={COLORS.gradient as [string, string]} style={styles.gradientBg}>
+        <SafeAreaView style={{ flex: 1 }}>
+          <ScrollView
+            contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 150, paddingTop: 40 }}
             showsVerticalScrollIndicator={false}
           >
-              <Animated.View style={{ flex: 1, opacity: fadeAnim, justifyContent: 'space-between' }}>
-                {/* Header */}
-                <View style={[styles.header, {
-                  paddingTop: isDesktop ? 10 : 6,
-                  paddingBottom: isDesktop ? 24 : 16,
-                }]}> 
-                  <Text style={[styles.title, {
-                    fontSize: isDesktop ? (isLargeDesktop ? 36 : 32) : (isSmall ? 22 : 24),
-                  }]}>
-                    Zen Mode
-                  </Text>
-                  <Text style={[styles.subtitle, {
-                    fontSize: isDesktop ? 17 : (isSmall ? 13 : 14),
-                    marginTop: isDesktop ? 8 : 2,
-                  }]}>
-                    Choose a practice to begin
-                  </Text>
-                </View>
+            <Animated.View style={{ opacity: fadeAnim }}>
 
-                {/* Tiles */}
-                <View style={[styles.grid, {
-                  flex: 1,
-                  paddingTop: isDesktop ? 20 : 8,
-                  paddingBottom: isDesktop ? 20 : 12,
-                  gap: isDesktop ? 20 : 12,
-                  justifyContent: 'center',
-                }]}>
-                  {tiles.map((t) => {
-                    const scale = useRef(new Animated.Value(1)).current;
-                    const onPressIn = () => Animated.spring(scale, { toValue: 0.95, useNativeDriver: true, friction: 8 }).start();
-                    const onPressOut = () => Animated.spring(scale, { toValue: 1, friction: 8, useNativeDriver: true }).start();
-                    return (
-                      <Animated.View 
-                        key={t.key} 
-                        style={[styles.tileWrap, { 
-                          transform: [{ scale }],
-                          width: isDesktop ? '31%' : '48%',
-                          marginBottom: isDesktop ? 20 : 12,
-                        }]}> 
-                        <TouchableOpacity
-                          activeOpacity={0.9}
-                          onPressIn={onPressIn}
-                          onPressOut={onPressOut}
-                          onPress={() => {
-                            if (t.key === 'meditation') {
-                              router.push('/MeditationExplore' as any);
-                            } else if (t.key === 'breathing') {
-                              router.push('/BreathingExplore' as any);
-                            } else if (t.key === 'music') {
-                              router.push('/MusicExplore' as any);
-                            }
-                          }}
-                        >
-                          <View style={[styles.tile, {
-                            padding: isDesktop ? 24 : 16,
-                            borderRadius: isDesktop ? 24 : 18,
-                          }]}>
-                            <View style={[styles.tileIconWrap, {
-                              width: isDesktop ? 70 : 56,
-                              height: isDesktop ? 70 : 56,
-                              borderRadius: isDesktop ? 35 : 28,
-                              marginBottom: isDesktop ? 14 : 10,
-                              borderWidth: 3,
-                              borderColor: COLORS.border,
-                            }]}>
-                              <Text style={[styles.tileIcon, {
-                                fontSize: isDesktop ? 36 : 28,
-                              }]}>
-                                {t.icon}
-                              </Text>
-                            </View>
-                            <Text style={[styles.tileLabel, {
-                              fontSize: isDesktop ? 18 : 16,
-                            }]}>
-                              {t.label}
-                            </Text>
-                          </View>
-                        </TouchableOpacity>
-                      </Animated.View>
-                    );
-                  })}
+              {/* Brand Header Pill */}
+              <View style={{ alignItems: 'center', marginBottom: 24 }}>
+                <View style={{
+                  flexDirection: 'row', alignItems: 'center', gap: 12,
+                  backgroundColor: '#FFF', paddingHorizontal: 24, paddingVertical: 12, borderRadius: 999,
+                  shadowColor: '#8B5CF6', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.1, shadowRadius: 10, elevation: 4
+                }}>
+                  <Text style={{ fontSize: 13, fontWeight: '800', letterSpacing: 0.5, color: '#7C3AED', fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif' }}>ZENARK</Text>
+                  <MaterialIcons name="eco" size={16} color="#22C55E" />
+                  <View style={{ width: 1, height: 16, backgroundColor: '#E5E7EB' }} />
+                  <Text style={{ fontSize: 13, fontWeight: '500', color: '#8B5CF6' }}>Meditation Space</Text>
                 </View>
+              </View>
 
-                {/* Back to Dashboard */}
-                <View style={{ alignItems: 'center', paddingTop: isDesktop ? 20 : 14 }}>
-                  <TouchableOpacity 
-                    style={[styles.backButton, {
-                      height: isDesktop ? 52 : (isSmall ? 42 : 48),
-                      paddingVertical: isDesktop ? 16 : 12,
-                      paddingHorizontal: isDesktop ? 32 : 20,
-                    }]} 
-                    onPress={() => router.replace('/Dashboard')} 
-                    activeOpacity={0.88}
-                  >
-                    <Text style={[styles.backText, {
-                      fontSize: isDesktop ? 17 : 16,
-                    }]}>
-                      Back to Dashboard
-                    </Text>
-                  </TouchableOpacity>
+              {/* Main Heading */}
+              <View style={{ alignItems: 'center', marginBottom: 48 }}>
+                <View style={{ backgroundColor: '#F3E8FF', paddingHorizontal: 16, paddingVertical: 6, borderRadius: 12, marginBottom: 20 }}>
+                  <Text style={{ fontSize: 11, fontWeight: '800', color: '#9333EA', letterSpacing: 1 }}>FOCUS & RELAX</Text>
                 </View>
-              </Animated.View>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+                  <Text style={{ fontSize: 36, fontWeight: '900', color: '#111827', letterSpacing: -0.5 }}>Find Your</Text>
+                  <Text style={{
+                    fontSize: 36, fontWeight: '900', color: '#C026D3',
+                    textShadowColor: 'rgba(192, 38, 211, 0.2)', textShadowOffset: { width: 0, height: 4 }, textShadowRadius: 8
+                  }}>Zen Mode</Text>
+                </View>
+                <Text style={styles.subtitle}>Disconnect from the noise. Select a mindfulness practice to center your thoughts and restore your energy.</Text>
+              </View>
+
+              {/* Grid */}
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 24, justifyContent: 'center', marginBottom: 24 }}>
+                {tiles.map(t => renderCard(t))}
+              </View>
+
+              {/* Journaling - Centered Below */}
+              <View style={{ alignItems: 'center', marginTop: 24, width: '100%' }}>
+                {renderCard(journalTile, true)}
+              </View>
+
+            </Animated.View>
           </ScrollView>
         </SafeAreaView>
       </LinearGradient>
-    </ProtectedRoute>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  safeArea: { flex: 1 },
-  header: { paddingTop: 6, paddingBottom: 16, alignItems: 'center' },
-  title: { 
-    fontSize: 24, 
-    fontWeight: '900', 
-    color: COLORS.userText, 
-    letterSpacing: 0.3,
-    textShadowColor: '#e2d1ff',
-    textShadowOffset: { width: 0, height: 2 },
-    textShadowRadius: 3,
-  },
-  subtitle: { 
-    fontSize: 14, 
-    color: '#7047AA', 
-    opacity: 0.9, 
-    marginTop: 2,
-    fontWeight: '500',
-  },
-  grid: { 
-    flexDirection: 'row', 
-    flexWrap: 'wrap', 
-    justifyContent: 'space-between', 
-    paddingTop: 8,
-  },
-  tileWrap: { 
-    width: '48%', 
-    marginBottom: 12,
-  },
-  tile: {
-    width: '100%',
-    aspectRatio: 1,
-    borderRadius: 18,
-    padding: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.95)',
-    borderWidth: 2.5,
-    borderColor: COLORS.border,
-    shadowColor: COLORS.send,
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.22,
-    shadowRadius: 16,
-    elevation: 12,
-  },
-  tileIconWrap: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.9)',
-    borderWidth: 3,
-    borderColor: COLORS.border,
-    shadowColor: COLORS.send,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 12,
+  gradientBg: { flex: 1 },
+  mainTitle: { fontSize: 32, fontWeight: '800', color: '#111827', textAlign: 'center', marginBottom: 8 },
+  subtitle: { fontSize: 14, color: '#6B7280', textAlign: 'center', maxWidth: 400, lineHeight: 22 },
+
+  cardContainer: {
+    borderRadius: 24,
+    shadowColor: '#8B5CF6',
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.08,
+    shadowRadius: 24,
     elevation: 8,
-    marginBottom: 10,
+    marginBottom: 0,
+    backgroundColor: 'transparent',
   },
-  tileIcon: { fontSize: 28 },
-  tileLabel: { 
-    fontSize: 16, 
-    fontWeight: '700', 
-    color: COLORS.userText, 
-    textAlign: 'center',
-    letterSpacing: 0.2,
+  cardGradient: {
+    borderRadius: 24,
+    padding: 24,
+    minHeight: 260,
+    flex: 1,
   },
-  backButton: {
-    backgroundColor: COLORS.send,
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    borderRadius: 18,
-    borderWidth: 3,
-    borderColor: '#9E6BC8',
-    shadowColor: COLORS.send,
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.25,
-    shadowRadius: 14,
-    elevation: 12,
-  },
-  backText: { 
-    color: '#fff', 
-    fontWeight: '800',
-    letterSpacing: 0.3,
-  },
+  iconBox: { width: 48, height: 48, borderRadius: 16, justifyContent: 'center', alignItems: 'center', marginBottom: 20 },
+  cardTitle: { fontSize: 18, fontWeight: '800', color: '#1F2937', marginBottom: 8 },
+  cardDesc: { fontSize: 13, color: '#6B7280', lineHeight: 20 },
+  pill: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 },
+  pillText: { fontSize: 10, fontWeight: '700' },
+  arrowBtn: { width: 32, height: 32, borderRadius: 16, borderWidth: 1, borderColor: '#F3F4F6', justifyContent: 'center', alignItems: 'center' },
 });
 
 export default ZenMode;
